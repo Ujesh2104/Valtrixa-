@@ -25,9 +25,17 @@ MAX_MESSAGE_CHARS = 2000
 MAX_HISTORY_ITEMS = 10
 
 def _get_cors_origins() -> list[str]:
-    raw = os.getenv("CORS_ORIGINS", "http://localhost:5173")
+    raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     origins = [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
-    return origins or ["http://localhost:5173"]
+    return origins or ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+
+def _get_cors_origin_regex() -> str | None:
+    regex = os.getenv(
+        "CORS_ORIGIN_REGEX",
+        r"^https://.*\.(vercel\.app|netlify\.app|onrender\.com|pages\.dev)$",
+    ).strip()
+    return regex or None
 
 
 app = FastAPI(title="Valtrixa Backend")
@@ -35,7 +43,8 @@ app = FastAPI(title="Valtrixa Backend")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_get_cors_origins(),
-    allow_methods=["GET", "POST"],
+    allow_origin_regex=_get_cors_origin_regex(),
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -120,6 +129,15 @@ def _parse_analysis(raw_analysis: str | None) -> dict[str, Any] | None:
     if not isinstance(parsed, dict):
         raise HTTPException(status_code=422, detail="analysis must be a JSON object")
     return parsed
+
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "service": "Valtrixa Backend",
+        "health": "/api/health",
+    }
 
 
 @app.get("/api/health")

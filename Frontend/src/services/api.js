@@ -5,6 +5,14 @@
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const DEMO_BADGE = 'Demo data';
+const RENDER_WAKE_TIMEOUT_MS = 90000;
+
+function getApiBaseUrl() {
+  const raw = String(import.meta.env.VITE_API_URL || '').trim();
+  if (!raw) return '';
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  return withProto.replace(/\/+$/, '');
+}
 
 export const CAROUSEL_SAMPLES = [
   {
@@ -137,7 +145,7 @@ async function extractApiError(res, fallback) {
  * Simulate or run directional motion blur addition via POST /api/blur.
  */
 export async function addBlurImage(file, angle = 32, length = 24) {
-  const base = import.meta.env.VITE_API_URL;
+  const base = getApiBaseUrl();
   if (base) {
     if (!file) {
       throw new Error('Please choose an image first.');
@@ -145,7 +153,7 @@ export async function addBlurImage(file, angle = 32, length = 24) {
     const clampedLength = Math.max(3, Math.min(60, Math.round(Number(length) || 24)));
     const clampedAngle = Math.max(0, Math.min(180, Number(angle) || 0));
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 35000);
+    const timer = setTimeout(() => controller.abort(), RENDER_WAKE_TIMEOUT_MS);
     try {
       const form = new FormData();
       form.append('image', file);
@@ -220,7 +228,7 @@ export async function processBlurOperation({
  * or mock fallback when unset.
  */
 export async function restoreImage(file, { length = 24, angle = 32 } = {}) {
-  const base = import.meta.env.VITE_API_URL;
+  const base = getApiBaseUrl();
   if (base) {
     if (!file) {
       throw new Error('Please choose an image to restore.');
@@ -313,10 +321,10 @@ export async function askAssistant(
   analysis,
   { history = [], image = null } = {}
 ) {
-  const base = import.meta.env.VITE_API_URL;
+  const base = getApiBaseUrl();
   if (base) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 35000);
+    const timer = setTimeout(() => controller.abort(), RENDER_WAKE_TIMEOUT_MS);
     try {
       const form = new FormData();
       form.append('message', String(question || '').trim());
@@ -479,10 +487,10 @@ export async function analyzePhoto(file) {
     throw new Error('Please choose an image to analyze.');
   }
 
-  const base = import.meta.env.VITE_API_URL;
+  const base = getApiBaseUrl();
   if (base) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), RENDER_WAKE_TIMEOUT_MS);
     try {
       const form = new FormData();
       form.append('image', file);
@@ -600,11 +608,11 @@ export async function analyzePhoto(file) {
 }
 
 export async function downloadReportPdf(photo, analysis) {
-  const base = import.meta.env.VITE_API_URL;
+  const base = getApiBaseUrl();
   if (!base) throw new Error("PDF download needs the backend (coming soon).");
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 35000);
+  const timer = setTimeout(() => controller.abort(), RENDER_WAKE_TIMEOUT_MS);
   try {
     const fileOrBlob =
       photo?.file instanceof Blob

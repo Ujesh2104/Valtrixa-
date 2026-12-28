@@ -21,4 +21,6 @@ services:
       - key: RESTORE_MAX_SIDE_PX
         value: "1536"
       - key: CORS_ORIGINS
-        value: http://localhost:5173
+        value: http://localhost:5173,http://127.0.0.1:5173
+      - key: CORS_ORIGIN_REGEX
+        value: ^https://.*\.(vercel\.app|netlify\.app|onrender\.com|pages\.dev)$

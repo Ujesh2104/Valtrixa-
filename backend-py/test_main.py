@@ -24,6 +24,13 @@ def _encode(img: np.ndarray, ext: str = ".png") -> bytes:
     return buf.tobytes()
 
 
+def test_root_and_health():
+    root_res = client.get("/")
+    assert root_res.status_code == 200
+    assert root_res.json()["status"] == "ok"
+    assert root_res.json()["health"] == "/api/health"
+
+
 def test_health():
     res = client.get("/api/health")
     assert res.status_code == 200
@@ -34,6 +41,19 @@ def test_cors_allows_frontend_origin():
     res = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
     assert res.status_code == 200
     assert res.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+    preflight = client.options(
+        "/api/analyze",
+        headers={
+            "Origin": "https://valtrixa-preview.vercel.app",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert preflight.status_code == 200
+    assert (
+        preflight.headers.get("access-control-allow-origin")
+        == "https://valtrixa-preview.vercel.app"
+    )
 
 
 def test_get_cors_origins_parses_comma_separated_env(monkeypatch):
