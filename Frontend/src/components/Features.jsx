@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Plus } from 'lucide-react';
+import { HOVER, SMOOTH, SOFT_SPRING } from '../lib/motion';
 import Deal, { PopWords } from './Deal';
-
-const EASE = [0.22, 1, 0.36, 1];
 
 const ITEMS = [
   {
@@ -79,7 +78,7 @@ export default function Features() {
               <Deal
                 key={item.number}
                 from={idx % 2 === 0 ? -1 : 1}
-                delay={idx * 0.08}
+                delay={idx * 0.1}
               >
                 <motion.div
                   onPointerEnter={(e) => {
@@ -97,12 +96,11 @@ export default function Features() {
                   prefersReducedMotion
                     ? undefined
                     : {
-                        filter: shouldBlurOther ? 'blur(3px)' : 'blur(0px)',
                         opacity: shouldBlurOther ? 0.4 : 1,
                         x: isHovered ? 8 : 0,
                       }
                 }
-                transition={{ duration: 0.35, ease: EASE }}
+                transition={prefersReducedMotion ? { duration: 0 } : HOVER}
                 className="relative border-t border-white/10"
               >
                 <button
@@ -126,7 +124,7 @@ export default function Features() {
                     transition={
                       prefersReducedMotion
                         ? { duration: 0 }
-                        : { duration: 0.35, ease: EASE }
+                        : HOVER
                     }
                     className="shrink-0 text-zinc-400"
                     aria-hidden="true"
@@ -153,7 +151,7 @@ export default function Features() {
                       transition={
                         prefersReducedMotion
                           ? { duration: 0 }
-                          : { duration: 0.45, ease: EASE }
+                          : SOFT_SPRING
                       }
                       className="overflow-hidden"
                     >
@@ -164,16 +162,15 @@ export default function Features() {
                             initial={
                               prefersReducedMotion
                                 ? false
-                                : { opacity: 0, filter: 'blur(14px)', y: 6 }
+                                : { opacity: 0, y: 6 }
                             }
-                            animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
+                            animate={{ opacity: 1, y: 0 }}
                             transition={
                               prefersReducedMotion
                                 ? { duration: 0 }
                                 : {
-                                    duration: 0.45,
-                                    delay: wordIdx * 0.035,
-                                    ease: EASE,
+                                    ...SMOOTH,
+                                    delay: wordIdx * 0.05,
                                   }
                             }
                             className="inline-block mr-[0.28em]"
@@ -200,7 +197,7 @@ export default function Features() {
                       transition={
                         prefersReducedMotion
                           ? { duration: 0 }
-                          : { duration: 0.5, ease: EASE }
+                          : SOFT_SPRING
                       }
                       aria-hidden="true"
                       className="pointer-events-none absolute bottom-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-[#7C3AED] to-[#EC4899]"

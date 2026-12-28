@@ -8,10 +8,9 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { downloadReportPdf } from '../services/api';
+import { SMOOTH, SOFT_SPRING } from '../lib/motion';
 import CountUpText from './CountUpText';
 import DarkroomStageShell from './DarkroomStageShell';
-
-const SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 };
 const SCAN_STEPS = [
   'Sampling pixel spread...',
   'Building blur heatmap...',
@@ -129,10 +128,9 @@ export default function DarkroomAnalyzer({
                 aria-hidden="true"
                 initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
                 animate={{ opacity: heatmapOpacity / 100, scale: 1 }}
-                transition={{
-                  duration: reduce ? 0.2 : 0.85,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
+                transition={
+                  reduce ? { duration: 0.2 } : SMOOTH
+                }
                 style={{ mixBlendMode: 'screen' }}
                 className="pointer-events-none absolute inset-0 h-full w-full"
               >
@@ -235,7 +233,7 @@ export default function DarkroomAnalyzer({
       <motion.aside
         initial={reduce ? { opacity: 0 } : { opacity: 0, x: 18 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ ...SPRING, delay: reduce ? 0 : 0.18 }}
+        transition={{ ...SMOOTH, delay: reduce ? 0 : 0.2 }}
         aria-label="Blur analyzer metrics"
         className="flex w-full shrink-0 flex-col rounded-2xl border border-white/10 bg-[#111114] p-4 sm:p-5 lg:h-full lg:w-[320px] min-h-0 overflow-hidden"
       >
@@ -244,7 +242,7 @@ export default function DarkroomAnalyzer({
           <h2 className="font-serif text-xl leading-tight text-white">
             Optical Readout
           </h2>
-          {analysis?.isDemo !== false && (
+          {Boolean(analysis?.isDemo) && (
             <span className="rounded-full border border-white/10 bg-[#0A0A0A] px-2.5 py-0.5 text-[10px] font-medium text-zinc-300">
               Demo result
             </span>
@@ -358,7 +356,7 @@ export default function DarkroomAnalyzer({
                 ? { scale: 0.97 }
                 : undefined
             }
-            transition={SPRING}
+            transition={SOFT_SPRING}
             disabled={isAnalyzing || !analysis || pdfBusy}
             onClick={handleDownloadPdf}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] px-4 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"

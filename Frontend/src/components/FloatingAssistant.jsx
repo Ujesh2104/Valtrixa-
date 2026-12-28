@@ -1,14 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Loader2, MessageCircle, Send, X } from 'lucide-react';
+import { HOVER, SOFT_SPRING } from '../lib/motion';
 import { DEMO_BADGE } from '../services/api';
-
-const SPRING_TRANSITION = {
-  type: 'spring',
-  stiffness: 120,
-  damping: 24,
-  mass: 0.9,
-};
 
 const SUGGESTED_QUESTIONS = [
   'Why is my image blurry?',
@@ -19,6 +13,8 @@ export default function FloatingAssistant({
   analysis,
   messages,
   isReplying,
+  error,
+  isDemo = true,
   onSendMessage,
   open: controlledOpen,
   onOpenChange,
@@ -64,11 +60,11 @@ export default function FloatingAssistant({
                 ? { opacity: 0 }
                 : { opacity: 0, y: 12, scale: 0.96 }
             }
-            transition={SPRING_TRANSITION}
+            transition={SOFT_SPRING}
             data-lenis-prevent
             role="dialog"
             aria-label="Valtrixa AI Assistant"
-            className="mb-3 flex w-[calc(100vw-2rem)] max-w-[360px] flex-col rounded-2xl border border-white/15 bg-[#111116]/95 shadow-[0_24px_60px_rgba(0,0,0,0.75)] backdrop-blur-2xl"
+            className="mb-3 flex w-[calc(100vw-2rem)] max-w-[360px] flex-col rounded-2xl border border-white/15 bg-[#111116] shadow-[0_24px_60px_rgba(0,0,0,0.75)]"
           >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
@@ -76,18 +72,24 @@ export default function FloatingAssistant({
                 <img
                   src="/logo.png"
                   alt=""
+                  width={519}
+                  height={344}
+                  loading="lazy"
+                  decoding="async"
                   className="h-5 w-auto object-contain"
                 />
                 <div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-sm font-semibold text-white">Valtrixa Assistant</span>
-                    <span className="rounded-full border border-white/10 bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-zinc-300">
-                      {DEMO_BADGE}
-                    </span>
+                    {isDemo && (
+                      <span className="rounded-full border border-white/10 bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-zinc-300">
+                        {DEMO_BADGE}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[10px] text-zinc-400">
-                    Score {analysis?.blurScore ?? 84}% · {analysis?.motionAngle ?? 32}° ·{' '}
-                    {analysis?.motionLengthPx ?? 28}px
+                    Score {analysis?.score ?? analysis?.blurScore ?? 84}% · {analysis?.angle ?? analysis?.motionAngle ?? 32}° ·{' '}
+                    {analysis?.lengthPx ?? analysis?.motionLengthPx ?? 28}px
                   </p>
                 </div>
               </div>
@@ -140,6 +142,16 @@ export default function FloatingAssistant({
               )}
             </div>
 
+            {/* Error banner */}
+            {error && (
+              <p
+                role="alert"
+                className="mx-4 mt-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-200"
+              >
+                {error}
+              </p>
+            )}
+
             {/* Suggested prompts */}
             <div className="flex flex-wrap gap-1.5 border-t border-white/10 px-4 pt-2.5 pb-2">
               {SUGGESTED_QUESTIONS.map((q) => (
@@ -183,9 +195,9 @@ export default function FloatingAssistant({
       <motion.button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        whileHover={prefersReducedMotion ? undefined : { scale: 1.04 }}
+        whileHover={prefersReducedMotion ? undefined : { scale: 1.04, transition: HOVER }}
         whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-        transition={SPRING_TRANSITION}
+        transition={SOFT_SPRING}
         aria-label={open ? 'Close AI Assistant chat' : 'Open AI Assistant chat'}
         className="ml-auto flex items-center gap-2 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899] px-4 py-3 text-xs font-semibold text-white shadow-[0_8px_30px_rgba(124,58,237,0.45)] cursor-pointer"
       >

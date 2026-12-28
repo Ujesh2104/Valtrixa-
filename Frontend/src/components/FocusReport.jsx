@@ -58,8 +58,10 @@ export default function FocusReport({
   blurAngle,
   onBlurAngleChange,
   isProcessing,
+  processError,
   processResult,
   onRunProcess,
+  analysis,
   isAnalyzing,
   analysisError,
   fileInputRef,
@@ -137,7 +139,7 @@ export default function FocusReport({
             aria-modal="true"
             aria-label="Blur and Restore controls"
             onClick={() => onModalOpenChange(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
           >
             <div
               data-lenis-prevent
@@ -167,8 +169,10 @@ export default function FocusReport({
                 blurAngle={blurAngle}
                 onBlurAngleChange={onBlurAngleChange}
                 isProcessing={isProcessing}
+                processError={processError}
                 processResult={processResult}
                 onRunProcess={onRunProcess}
+                isDemo={Boolean(analysis?.isDemo)}
                 fileInputRef={fileInputRef}
                 staticProgress
               />

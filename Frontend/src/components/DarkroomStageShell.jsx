@@ -6,8 +6,9 @@ import {
   useSpring,
   useTransform,
 } from 'framer-motion';
+import { HOVER, SOFT_SPRING } from '../lib/motion';
 
-const SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 };
+const POINTER_SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 };
 
 /**
  * Viewfinder frame with cursor-reactive tilted corner brackets and a crisp
@@ -20,10 +21,10 @@ export default function DarkroomStageShell({ photoKey, children }) {
 
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
-  const rx = useSpring(useTransform(my, [-0.5, 0.5], [2.5, -2.5]), SPRING);
-  const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-2.5, 2.5]), SPRING);
-  const tx = useSpring(useTransform(mx, [-0.5, 0.5], [-6, 6]), SPRING);
-  const ty = useSpring(useTransform(my, [-0.5, 0.5], [-6, 6]), SPRING);
+  const rx = useSpring(useTransform(my, [-0.5, 0.5], [2.5, -2.5]), POINTER_SPRING);
+  const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-2.5, 2.5]), POINTER_SPRING);
+  const tx = useSpring(useTransform(mx, [-0.5, 0.5], [-6, 6]), POINTER_SPRING);
+  const ty = useSpring(useTransform(my, [-0.5, 0.5], [-6, 6]), POINTER_SPRING);
 
   useEffect(() => {
     if (!photoKey || reduce) {
@@ -86,7 +87,7 @@ export default function DarkroomStageShell({ photoKey, children }) {
             ? { opacity: 1 }
             : { opacity: photoReady ? 1 : 0, scale: photoReady ? 1 : 0.97 }
         }
-        transition={SPRING}
+        transition={SOFT_SPRING}
         className="relative flex h-full w-full items-center justify-center"
       >
         {children}
@@ -101,7 +102,7 @@ export default function DarkroomStageShell({ photoKey, children }) {
             opacity: shutterClosed ? 1 : 0,
             scale: shutterClosed ? 0.88 : 1.15,
           }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          transition={HOVER}
           className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#0A0A0A]/90"
         >
           <svg viewBox="-60 -60 120 120" className="h-28 w-28">

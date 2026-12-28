@@ -1,7 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion';
+import { SMOOTH, SOFT_SPRING } from '../lib/motion';
 import CountUpText from './CountUpText';
-
-const SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 };
 
 export default function DarkroomHud({
   analysis,
@@ -37,7 +36,7 @@ export default function DarkroomHud({
     <motion.div
       initial={reduce ? { opacity: 0 } : { opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ ...SPRING, delay: reduce ? 0 : 0.06 }}
+      transition={{ ...SMOOTH, delay: reduce ? 0 : 0.1 }}
       aria-label="Camera motion HUD"
       className="grid shrink-0 grid-cols-2 gap-2.5 rounded-2xl border border-white/10 bg-[#111114] px-4 py-2.5 sm:grid-cols-4 sm:gap-4"
     >
@@ -81,7 +80,7 @@ export default function DarkroomHud({
           <motion.div
             initial={false}
             animate={{ rotate: -angle }}
-            transition={reduce ? { duration: 0.15 } : SPRING}
+            transition={reduce ? { duration: 0.15 } : SOFT_SPRING}
             className="flex h-full w-full items-center justify-center"
           >
             <div className="h-[2px] w-5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899]" />
@@ -112,7 +111,7 @@ export default function DarkroomHud({
                   opacity: lit ? 1 : 0.2,
                   scaleY: lit ? 1 : 0.7,
                 }}
-                transition={{ ...SPRING, delay: reduce ? 0 : idx * 0.04 }}
+                transition={{ ...SOFT_SPRING, delay: reduce ? 0 : idx * 0.05 }}
                 className={`h-2 rounded-sm ${
                   lit
                     ? 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899]'

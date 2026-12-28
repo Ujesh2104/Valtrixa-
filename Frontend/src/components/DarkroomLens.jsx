@@ -6,9 +6,8 @@ import {
   useSpring,
   useTransform,
 } from 'framer-motion';
+import { SOFT_SPRING } from '../lib/motion';
 import { CAROUSEL_SAMPLES } from '../services/api';
-
-const SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 };
 const BLADE_COUNT = 7;
 const LENS_R = 96;
 
@@ -55,7 +54,7 @@ function IrisBlade({ index, openSpring }) {
 
 function CameraLensSvg({ isOpen, reduce }) {
   const target = useMotionValue(isOpen ? 0.88 : 0.28);
-  const openSpring = useSpring(target, SPRING);
+  const openSpring = useSpring(target, SOFT_SPRING);
 
   useEffect(() => {
     target.set(isOpen ? 0.88 : 0.28);
@@ -230,13 +229,17 @@ export default function DarkroomLens({
               key={sample.id}
               type="button"
               whileTap={reduce ? undefined : { scale: 0.97 }}
-              transition={SPRING}
+              transition={SOFT_SPRING}
               onClick={() => onSelectSample(sample)}
               className="group flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#0A0A0A] p-1.5 pr-3 text-left transition-colors hover:border-[#EC4899]/50 hover:bg-white/[0.04] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EC4899]"
             >
               <img
                 src={sample.image}
                 alt={sample.title}
+                width={1344}
+                height={756}
+                loading="lazy"
+                decoding="async"
                 className="h-9 w-12 rounded-lg object-cover"
               />
               <div>

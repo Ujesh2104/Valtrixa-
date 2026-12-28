@@ -118,9 +118,80 @@ export async function analyzeBlur({ fileName = 'Uploaded photo', fileSize = 0 } 
   };
 }
 
+async function extractApiError(res, fallback) {
+  try {
+    const data = await res.json();
+    if (typeof data?.error === 'string' && data.error.trim()) {
+      return data.error.trim();
+    }
+    if (typeof data?.detail === 'string' && data.detail.trim()) {
+      return data.detail.trim();
+    }
+  } catch {
+    // ignore JSON parse failure
+  }
+  return fallback;
+}
+
 /**
- * Simulate motion blur addition or optical deblurring restoration.
- * Replace body with `fetch('/api/process', ...)` when FastAPI is connected.
+ * Simulate or run directional motion blur addition via POST /api/blur.
+ */
+export async function addBlurImage(file, angle = 32, length = 24) {
+  const base = import.meta.env.VITE_API_URL;
+  if (base) {
+    if (!file) {
+      throw new Error('Please choose an image first.');
+    }
+    const clampedLength = Math.max(3, Math.min(60, Math.round(Number(length) || 24)));
+    const clampedAngle = Math.max(0, Math.min(180, Number(angle) || 0));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+    try {
+      const form = new FormData();
+      form.append('image', file);
+      form.append('angle', String(clampedAngle));
+      form.append('length', String(clampedLength));
+
+      const res = await fetch(`${base}/api/blur`, {
+        method: 'POST',
+        body: form,
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        throw new Error(
+          await extractApiError(res, `Blur failed (${res.status}). Please try again.`)
+        );
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      return {
+        isDemo: false,
+        label: '',
+        mode: 'add-blur',
+        progress: 100,
+        appliedLength: clampedLength,
+        appliedAngle: clampedAngle,
+        url,
+        blob,
+        summary: `Applied ${clampedLength}px directional motion blur at ${clampedAngle}°.`,
+      };
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Blur request timed out. Please try again.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return processBlurOperation({ mode: 'add-blur', length, angle });
+}
+
+/**
+ * Mock fallback blur/restore operation used only when VITE_API_URL is unset.
  */
 export async function processBlurOperation({
   mode = 'restore',
@@ -145,9 +216,65 @@ export async function processBlurOperation({
 }
 
 /**
- * Restore a blurred photo File or metadata payload (mock demo implementation).
+ * Restore a blurred photo via POST /api/restore (NAFNet) when VITE_API_URL is set,
+ * or mock fallback when unset.
  */
 export async function restoreImage(file, { length = 24, angle = 32 } = {}) {
+  const base = import.meta.env.VITE_API_URL;
+  if (base) {
+    if (!file) {
+      throw new Error('Please choose an image to restore.');
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 185000);
+    try {
+      const form = new FormData();
+      form.append('image', file);
+
+      const res = await fetch(`${base}/api/restore`, {
+        method: 'POST',
+        body: form,
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const statusFallbacks = {
+          429: 'Restore quota exceeded. Please try again later.',
+          502: 'Restore Space failed to process image.',
+          503: 'Restore Space is currently asleep or offline.',
+          504: 'Restore request timed out. Please try again.',
+        };
+        throw new Error(
+          await extractApiError(
+            res,
+            statusFallbacks[res.status] || `Restore failed (${res.status}).`
+          )
+        );
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      return {
+        isDemo: false,
+        label: '',
+        mode: 'restore',
+        progress: 100,
+        fileName: file.name || 'photo.png',
+        url,
+        blob,
+        restoredLabel: 'Restored via NAFNet',
+        summary: 'Motion blur restored cleanly.',
+      };
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Restore request timed out after 180s. Please try again.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   const result = await processBlurOperation({ mode: 'restore', length, angle });
   return {
     ...result,
@@ -156,11 +283,101 @@ export async function restoreImage(file, { length = 24, angle = 32 } = {}) {
   };
 }
 
+function normalizeAssistantAnalysis(analysis) {
+  if (!analysis || typeof analysis !== 'object') return null;
+  const out = {};
+  if (analysis.status !== undefined) out.status = analysis.status;
+  if (analysis.score !== undefined || analysis.blurScore !== undefined) {
+    out.score = analysis.score ?? analysis.blurScore;
+  }
+  if (analysis.angle !== undefined || analysis.motionAngle !== undefined) {
+    out.angle = analysis.angle ?? analysis.motionAngle;
+  }
+  if (analysis.lengthPx !== undefined || analysis.motionLengthPx !== undefined) {
+    out.lengthPx = analysis.lengthPx ?? analysis.motionLengthPx;
+  }
+  if (analysis.confidence !== undefined) out.confidence = analysis.confidence;
+  if (analysis.blurType !== undefined || analysis.cameraShake !== undefined) {
+    out.blurType = analysis.blurType ?? analysis.cameraShake;
+  }
+  if (analysis.verdict !== undefined) out.verdict = analysis.verdict;
+  return Object.keys(out).length ? out : null;
+}
+
 /**
- * Generate a contextual assistant response explaining the current analyzer metrics.
- * Replace body with `fetch('/api/assistant', ...)` when FastAPI is connected.
+ * Send a chat message (+ optional history, photo File, and precomputed analysis)
+ * to `${VITE_API_URL}/api/chat` when configured; otherwise return mock reply.
  */
-export async function askAssistant(question, analysis) {
+export async function askAssistant(
+  question,
+  analysis,
+  { history = [], image = null } = {}
+) {
+  const base = import.meta.env.VITE_API_URL;
+  if (base) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+    try {
+      const form = new FormData();
+      form.append('message', String(question || '').trim());
+
+      const cleanHistory = (Array.isArray(history) ? history : [])
+        .filter(
+          (m) =>
+            m &&
+            (m.role === 'user' || m.role === 'assistant') &&
+            typeof (m.content ?? m.text) === 'string' &&
+            (m.content ?? m.text).trim()
+        )
+        .slice(-10)
+        .map((m) => ({
+          role: m.role,
+          content: String(m.content ?? m.text).trim(),
+        }));
+      if (cleanHistory.length > 0) {
+        form.append('history', JSON.stringify(cleanHistory));
+      }
+
+      if (image instanceof Blob) {
+        form.append('image', image, image.name || 'photo.jpg');
+      }
+
+      const normAnalysis = normalizeAssistantAnalysis(analysis);
+      if (normAnalysis) {
+        form.append('analysis', JSON.stringify(normAnalysis));
+      }
+
+      const res = await fetch(`${base}/api/chat`, {
+        method: 'POST',
+        body: form,
+        signal: controller.signal,
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          data?.error || `Assistant error (${res.status}). Please try again.`
+        );
+      }
+
+      const replyText = data?.reply || '';
+      return {
+        isDemo: Boolean(data?.isDemo),
+        label: data?.isDemo ? DEMO_BADGE : 'Live AI',
+        reply: replyText,
+        answer: replyText,
+        analysis: data?.analysis ?? null,
+      };
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Assistant request timed out. Please try again.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   await sleep(500);
   const q = (question || '').trim().toLowerCase();
 
@@ -188,6 +405,7 @@ export async function askAssistant(question, analysis) {
   return {
     isDemo: true,
     label: DEMO_BADGE,
+    reply: answer,
     answer,
   };
 }
@@ -276,7 +494,12 @@ export async function analyzePhoto(file) {
       });
 
       if (!res.ok) {
-        throw new Error(`Server error (${res.status}). Could not analyze photo.`);
+        throw new Error(
+          await extractApiError(
+            res,
+            `Server error (${res.status}). Could not analyze photo.`
+          )
+        );
       }
 
       const data = await res.json();
@@ -380,19 +603,42 @@ export async function downloadReportPdf(photo, analysis) {
   const base = import.meta.env.VITE_API_URL;
   if (!base) throw new Error("PDF download needs the backend (coming soon).");
 
-  const blob = await (await fetch(photo.src)).blob();
-  const form = new FormData();
-  form.append("image", blob, "photo.jpg");
-  form.append("analysis", JSON.stringify(analysis));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 35000);
+  try {
+    const fileOrBlob =
+      photo?.file instanceof Blob
+        ? photo.file
+        : await (await fetch(photo.src || photo.url)).blob();
+    const form = new FormData();
+    form.append("image", fileOrBlob, photo?.name || "photo.jpg");
+    form.append("analysis", JSON.stringify(analysis));
 
-  const res = await fetch(`${base}/api/report`,
-    { method: "POST", body: form });
-  if (!res.ok) throw new Error("Could not create the PDF. Try again.");
+    const res = await fetch(`${base}/api/report`, {
+      method: "POST",
+      body: form,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(
+        await extractApiError(res, "Could not create the PDF. Try again.")
+      );
+    }
 
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "valtrixa-report.pdf";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "valtrixa-report.pdf";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      throw new Error("PDF export timed out. Please try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }

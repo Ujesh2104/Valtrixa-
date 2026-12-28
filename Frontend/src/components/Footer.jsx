@@ -11,7 +11,7 @@ const FOOTER_LINKS = [
 export default function Footer() {
   return (
     <Deal from={1}>
-      <footer className="relative z-20 border-t border-white/10 bg-[#0A0A0A]/80 backdrop-blur-md">
+      <footer className="relative z-20 border-t border-white/10 bg-[#0A0A0A]">
         <div className="mx-auto flex w-full max-w-[1280px] flex-col items-center justify-between gap-6 px-5 py-[64px] sm:flex-row sm:px-8">
           <a href="#top" aria-label="Valtrixa home">
             <ValtrixaLogo />

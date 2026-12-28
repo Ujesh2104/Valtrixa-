@@ -50,10 +50,10 @@ export default function BackgroundCanvas() {
       {/* Subtle violet/pink atmospheric glow behind hero and centerpiece */}
       <div
         aria-hidden="true"
-        className="absolute left-1/2 top-[16%] h-[420px] w-[760px] max-w-[95vw] -translate-x-1/2 rounded-full opacity-35 blur-[135px]"
+        className="absolute left-1/2 top-[12%] h-[520px] w-[860px] max-w-[95vw] -translate-x-1/2 rounded-full opacity-45"
         style={{
           background:
-            'radial-gradient(circle, rgba(124,58,237,0.42) 0%, rgba(236,72,153,0.24) 48%, rgba(10,10,10,0) 76%)',
+            'radial-gradient(circle, rgba(124,58,237,0.34) 0%, rgba(236,72,153,0.16) 40%, rgba(10,10,10,0) 70%)',
         }}
       />
 

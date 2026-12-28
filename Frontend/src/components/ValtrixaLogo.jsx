@@ -7,6 +7,8 @@ export default function ValtrixaLogo({ className = '', showWordmark = true }) {
       <img
         src="/logo.png"
         alt="Valtrixa"
+        width={519}
+        height={344}
         className="h-8 w-auto shrink-0 object-contain"
       />
       {showWordmark && (

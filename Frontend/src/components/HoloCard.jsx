@@ -6,6 +6,7 @@ import {
   useSpring,
   useTransform,
 } from "framer-motion";
+import { SMOOTH } from "../lib/motion";
 
 export default function HoloCard({ active, children }) {
   const prefersReducedMotion = useReducedMotion();
@@ -52,7 +53,7 @@ export default function HoloCard({ active, children }) {
             <motion.div
               initial={{ opacity: 0.8 }}
               animate={{ opacity: 0 }}
-              transition={{ duration: 0.45 }}
+              transition={SMOOTH}
               className="pointer-events-none absolute inset-0 rounded-3xl bg-white"
             />
           )}

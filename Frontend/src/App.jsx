@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { MotionConfig, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion';
 import { ReactLenis } from 'lenis/react';
 import 'lenis/dist/lenis.css';
+import { SMOOTH } from './lib/motion';
 import BackgroundCanvas from './components/BackgroundCanvas';
 import Darkroom from './components/Darkroom';
 import Features from './components/Features';
@@ -13,16 +14,18 @@ import Hero from './components/Hero';
 import LastShot from './components/LastShot';
 import LensLine from './components/LensLine';
 import Navbar from './components/Navbar';
-import PageTransition from './components/PageTransition';
+import NavLogo from './components/NavLogo';
 import Polaroids from './components/Polaroids';
 import Preloader from './components/Preloader';
 import Sparkles from './components/Sparkles';
 import {
   CAROUSEL_SAMPLES,
+  addBlurImage,
   analyzeBlur,
   analyzePhoto,
   askAssistant,
   processBlurOperation,
+  restoreImage,
 } from './services/api';
 import {
   renderDirectionalBlurDataUrl,
@@ -37,6 +40,12 @@ const POLAROID_STORIES = BLUR_STORIES.map((story) => ({
   title: story.title,
   line: story.line,
 }));
+
+function revokeIfBlobUrl(url) {
+  if (typeof url === 'string' && url.startsWith('blob:')) {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function getRouteFromPath(pathname) {
   if (pathname === '/restore') return 'restore';
@@ -70,6 +79,7 @@ function buildInitialAnalysis(sample) {
 function AppContent() {
   const defaultSample = CAROUSEL_SAMPLES[0];
   const fileInputRef = useRef(null);
+  const lenisRef = useRef(null);
   const prefersReducedMotion = useReducedMotion();
 
   const [route, setRoute] = useState(() =>
@@ -78,8 +88,7 @@ function AppContent() {
   const [showInitialPreloader] = useState(() =>
     typeof window !== 'undefined' ? getRouteFromPath(window.location.pathname) === 'home' : true
   );
-  const transitioningRef = useRef(false);
-  const pendingScrollTargetRef = useRef(null);
+  const isInitialRouteRef = useRef(true);
   const [activeSample, setActiveSample] = useState(defaultSample);
   const [uploadedPhoto, setUploadedPhoto] = useState(null);
   const [uploadError, setUploadError] = useState('');
@@ -101,6 +110,7 @@ function AppContent() {
   const [blurLength, setBlurLength] = useState(defaultSample.motionLengthPx);
   const [blurAngle, setBlurAngle] = useState(defaultSample.motionAngle);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [processError, setProcessError] = useState('');
   const [processResult, setProcessResult] = useState(null);
 
   const [analysis, setAnalysis] = useState(() => buildInitialAnalysis(defaultSample));
@@ -115,6 +125,12 @@ function AppContent() {
     },
   ]);
   const [isReplying, setIsReplying] = useState(false);
+  const [assistantError, setAssistantError] = useState('');
+  const [assistantIsDemo, setAssistantIsDemo] = useState(() => !import.meta.env.VITE_API_URL);
+  const [darkroomMessages, setDarkroomMessages] = useState([]);
+  const [darkroomIsReplying, setDarkroomIsReplying] = useState(false);
+  const [darkroomChatError, setDarkroomChatError] = useState('');
+  const [darkroomChatIsDemo, setDarkroomChatIsDemo] = useState(() => !import.meta.env.VITE_API_URL);
   const [notice, setNotice] = useState('');
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -134,18 +150,21 @@ function AppContent() {
   // Revoke object URLs on unmount
   useEffect(() => {
     return () => {
-      if (uploadedPhoto?.url) {
-        URL.revokeObjectURL(uploadedPhoto.url);
-      }
+      revokeIfBlobUrl(uploadedPhoto?.url);
     };
   }, [uploadedPhoto]);
 
   useEffect(() => {
     return () => {
+      revokeIfBlobUrl(processResult?.url);
+    };
+  }, [processResult]);
+
+  useEffect(() => {
+    return () => {
       sessionPhotosRef.current.forEach((item) => {
-        if (item.isObjectUrl && item.url) {
-          URL.revokeObjectURL(item.url);
-        }
+        if (item.isObjectUrl) revokeIfBlobUrl(item.url);
+        revokeIfBlobUrl(item.processedUrl);
       });
     };
   }, []);
@@ -243,24 +262,45 @@ function AppContent() {
     const id = `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     if (route === 'home') {
-      if (uploadedPhoto?.url) URL.revokeObjectURL(uploadedPhoto.url);
-      setUploadedPhoto({ url, name: file.name, size: file.size });
+      revokeIfBlobUrl(uploadedPhoto?.url);
+      revokeIfBlobUrl(processResult?.url);
+      setUploadedPhoto({ url, file, name: file.name, size: file.size });
       setProcessResult(null);
+      setProcessError('');
 
       try {
         setIsAnalyzing(true);
-        const result = await analyzeBlur({ fileName: file.name, fileSize: file.size });
-        setAnalysis(result);
-        setBlurLength(result.motionLengthPx);
-        setBlurAngle(result.motionAngle);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `analysis-${Date.now()}`,
-            role: 'assistant',
-            text: `Analyzed "${file.name}" (Demo data): Blur Score ${result.blurScore}/100, estimated ${result.motionLengthPx}px motion blur at ${result.motionAngle}°.`,
-          },
-        ]);
+        if (import.meta.env.VITE_API_URL) {
+          const result = await analyzePhoto(file);
+          setAnalysis(result);
+          setAssistantIsDemo(Boolean(result.isDemo));
+          setBlurLength(result.lengthPx || 16);
+          setBlurAngle(result.angle || 0);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `analysis-${Date.now()}`,
+              role: 'assistant',
+              text:
+                result.status === 'sharp'
+                  ? `Analyzed "${file.name}": Photo is already sharp (${result.score}/100).`
+                  : `Analyzed "${file.name}": ${result.score}/100 ${result.blurType} blur, ~${result.lengthPx}px along ${result.angle}°.`,
+            },
+          ]);
+        } else {
+          const result = await analyzeBlur({ fileName: file.name, fileSize: file.size });
+          setAnalysis(result);
+          setBlurLength(result.motionLengthPx);
+          setBlurAngle(result.motionAngle);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `analysis-${Date.now()}`,
+              role: 'assistant',
+              text: `Analyzed "${file.name}" (Demo data): Blur Score ${result.blurScore}/100, estimated ${result.motionLengthPx}px motion blur at ${result.motionAngle}°.`,
+            },
+          ]);
+        }
       } catch (err) {
         setAnalysisError(err?.message || 'Failed to analyze image.');
       } finally {
@@ -352,9 +392,8 @@ function AppContent() {
 
   const handleRemoveSessionPhoto = (id) => {
     const target = sessionPhotos.find((p) => p.id === id);
-    if (target?.isObjectUrl && target.url) {
-      URL.revokeObjectURL(target.url);
-    }
+    if (target?.isObjectUrl) revokeIfBlobUrl(target.url);
+    revokeIfBlobUrl(target?.processedUrl);
     const remaining = sessionPhotos.filter((p) => p.id !== id);
     setSessionPhotos(remaining);
     if (activeSessionId === id) {
@@ -368,37 +407,61 @@ function AppContent() {
   };
 
   const handleClearUpload = () => {
-    if (uploadedPhoto?.url) {
-      URL.revokeObjectURL(uploadedPhoto.url);
-    }
+    revokeIfBlobUrl(uploadedPhoto?.url);
+    revokeIfBlobUrl(processResult?.url);
     setUploadedPhoto(null);
     setUploadError('');
     setAnalysisError('');
+    setProcessError('');
     setProcessResult(null);
     setBlurLength(activeSample.motionLengthPx);
     setBlurAngle(activeSample.motionAngle);
     setAnalysis(buildInitialAnalysis(activeSample));
   };
 
+  const resolveHomeFile = async () => {
+    if (uploadedPhoto?.file) return uploadedPhoto.file;
+    const res = await fetch(activeSample.image);
+    const blob = await res.blob();
+    return new File([blob], `${activeSample.id}.jpg`, {
+      type: blob.type || 'image/jpeg',
+    });
+  };
+
   const handleRunProcess = async () => {
     if (route === 'home') {
+      if (isProcessing) return;
       try {
+        setProcessError('');
         setIsProcessing(true);
-        const result = await processBlurOperation({
-          mode,
-          length: blurLength,
-          angle: blurAngle,
-        });
-        setProcessResult(result);
+        if (import.meta.env.VITE_API_URL) {
+          const targetFile = await resolveHomeFile();
+          const result =
+            mode === 'add-blur'
+              ? await addBlurImage(targetFile, blurAngle, blurLength)
+              : await restoreImage(targetFile, { length: blurLength, angle: blurAngle });
+          revokeIfBlobUrl(processResult?.url);
+          setProcessResult(result);
+        } else {
+          const result = await processBlurOperation({
+            mode,
+            length: blurLength,
+            angle: blurAngle,
+          });
+          setProcessResult(result);
+        }
+      } catch (err) {
+        setProcessError(err?.message || 'Could not process image.');
       } finally {
         setIsProcessing(false);
       }
       return;
     }
 
-    if (!activeDarkroomPhoto?.url) return;
+    if (!activeDarkroomPhoto?.url || activeDarkroomPhoto.isProcessing) return;
     const targetId = activeDarkroomPhoto.id;
     const targetUrl = activeDarkroomPhoto.url;
+    const prevProcessedUrl = activeDarkroomPhoto.processedUrl;
 
     setSessionPhotos((prev) =>
       prev.map((p) =>
@@ -409,23 +472,40 @@ function AppContent() {
     );
 
     try {
-      const result = await processBlurOperation({
-        mode,
-        length: blurLength,
-        angle: blurAngle,
-      });
+      let result;
+      let processedUrl = '';
 
-      const processedUrl =
-        mode === 'add-blur'
-          ? await renderDirectionalBlurDataUrl(targetUrl, blurLength, blurAngle)
-          : activeDarkroomPhoto.analysis?.restoredUrl
-          ? await renderRestoredDataUrl(activeDarkroomPhoto.analysis.restoredUrl)
-          : '';
+      if (import.meta.env.VITE_API_URL && activeDarkroomPhoto.file) {
+        result =
+          mode === 'add-blur'
+            ? await addBlurImage(activeDarkroomPhoto.file, blurAngle, blurLength)
+            : await restoreImage(activeDarkroomPhoto.file, {
+                length: blurLength,
+                angle: blurAngle,
+              });
+        processedUrl = result.url || '';
+      } else {
+        result = await processBlurOperation({
+          mode,
+          length: blurLength,
+          angle: blurAngle,
+        });
+        processedUrl =
+          mode === 'add-blur'
+            ? await renderDirectionalBlurDataUrl(targetUrl, blurLength, blurAngle)
+            : activeDarkroomPhoto.analysis?.restoredUrl
+            ? await renderRestoredDataUrl(activeDarkroomPhoto.analysis.restoredUrl)
+            : '';
+      }
+
+      if (prevProcessedUrl && prevProcessedUrl !== processedUrl) {
+        revokeIfBlobUrl(prevProcessedUrl);
+      }
 
       setSessionPhotos((prev) =>
         prev.map((p) =>
           p.id === targetId
-            ? { ...p, isProcessing: false, processResult: result, processedUrl }
+            ? { ...p, isProcessing: false, processError: '', processResult: result, processedUrl }
             : p
         )
       );
@@ -446,53 +526,92 @@ function AppContent() {
 
   const handleSendMessage = async (question) => {
     if (route === 'home') {
+      const priorHistory = messages.filter((m) => m.id !== 'welcome').slice(-10);
       const userMsg = { id: `u-${Date.now()}`, role: 'user', text: question };
+      setAssistantError('');
       setMessages((prev) => [...prev, userMsg]);
       try {
         setIsReplying(true);
-        const res = await askAssistant(question, analysis);
+        const res = await askAssistant(question, analysis, {
+          history: priorHistory,
+          image: uploadedPhoto?.file || null,
+        });
+        setAssistantIsDemo(Boolean(res.isDemo));
+        if (res.analysis) setAnalysis(res.analysis);
         setMessages((prev) => [
           ...prev,
-          { id: `a-${Date.now()}`, role: 'assistant', text: res.answer },
+          { id: `a-${Date.now()}`, role: 'assistant', text: res.reply ?? res.answer },
         ]);
+      } catch (err) {
+        setAssistantError(err?.message || 'Could not reach AI Assistant.');
       } finally {
         setIsReplying(false);
       }
       return;
     }
 
-    if (!activeDarkroomPhoto) return;
+    if (!activeDarkroomPhoto) {
+      const priorHistory = darkroomMessages.slice(-10);
+      const userMsg = { id: `u-${Date.now()}`, role: 'user', text: question };
+      setDarkroomChatError('');
+      setDarkroomMessages((prev) => [...prev, userMsg]);
+      try {
+        setDarkroomIsReplying(true);
+        const res = await askAssistant(question, null, { history: priorHistory });
+        setDarkroomChatIsDemo(Boolean(res.isDemo));
+        setDarkroomMessages((prev) => [
+          ...prev,
+          { id: `a-${Date.now()}`, role: 'assistant', text: res.reply ?? res.answer },
+        ]);
+      } catch (err) {
+        setDarkroomChatError(err?.message || 'Could not reach AI Assistant.');
+      } finally {
+        setDarkroomIsReplying(false);
+      }
+      return;
+    }
+
     const targetId = activeDarkroomPhoto.id;
     const targetAnalysis = activeDarkroomPhoto.analysis;
+    const targetFile = activeDarkroomPhoto.file || null;
+    const priorHistory = (activeDarkroomPhoto.messages || []).slice(-10);
     const userMsg = { id: `u-${Date.now()}`, role: 'user', text: question };
 
     setSessionPhotos((prev) =>
       prev.map((p) =>
         p.id === targetId
-          ? { ...p, messages: [...p.messages, userMsg], isReplying: true }
+          ? { ...p, messages: [...p.messages, userMsg], isReplying: true, chatError: '' }
           : p
       )
     );
 
     try {
-      const res = await askAssistant(question, targetAnalysis);
+      const res = await askAssistant(question, targetAnalysis, {
+        history: priorHistory,
+        image: targetFile,
+      });
+      setDarkroomChatIsDemo(Boolean(res.isDemo));
       setSessionPhotos((prev) =>
         prev.map((p) =>
           p.id === targetId
             ? {
                 ...p,
                 isReplying: false,
+                chatError: '',
                 messages: [
                   ...p.messages,
-                  { id: `a-${Date.now()}`, role: 'assistant', text: res.answer },
+                  { id: `a-${Date.now()}`, role: 'assistant', text: res.reply ?? res.answer },
                 ],
               }
             : p
         )
       );
-    } catch {
+    } catch (err) {
+      const errorMsg = err?.message || 'Could not reach AI Assistant.';
       setSessionPhotos((prev) =>
-        prev.map((p) => (p.id === targetId ? { ...p, isReplying: false } : p))
+        prev.map((p) =>
+          p.id === targetId ? { ...p, isReplying: false, chatError: errorMsg } : p
+        )
       );
     }
   };
@@ -523,8 +642,7 @@ function AppContent() {
     });
   };
 
-  const navigateTo = (nextRoute, scrollTargetId = null) => {
-    if (transitioningRef.current) return;
+  const navigateTo = (nextRoute) => {
     if (nextRoute === 'restore' || nextRoute === 'analyzer') {
       setDarkroomStage(nextRoute);
       setDarkroomAssistantOpen(false);
@@ -540,37 +658,37 @@ function AppContent() {
         ? '/assistant'
         : '/';
     if (nextRoute === route && window.location.pathname === nextPath) {
-      if (scrollTargetId) {
-        document.getElementById(scrollTargetId)?.scrollIntoView({ behavior: 'auto', block: 'start' });
-      }
       return;
     }
-    pendingScrollTargetRef.current = scrollTargetId;
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
     setRoute(nextRoute);
   };
 
-  const handleRouteRevealed = (nextRoute) => {
-    const targetId = pendingScrollTargetRef.current;
-    pendingScrollTargetRef.current = null;
-    if (nextRoute !== 'home') {
-      setAssistantOpen(false);
-      window.scrollTo(0, 0);
+  useEffect(() => {
+    if (isInitialRouteRef.current) {
+      isInitialRouteRef.current = false;
       return;
     }
+    if (route !== 'home') {
+      setAssistantOpen(false);
+    }
+  }, [route]);
+
+  const scrollToTopInstant = () => {
+    const lenis = lenisRef.current?.lenis;
+    if (lenis) {
+      lenis.scrollTo(0, { immediate: true });
+    } else {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+  };
+
+  const handlePageExitComplete = () => {
+    scrollToTopInstant();
     window.requestAnimationFrame(() => {
-      if (targetId) {
-        const el = document.getElementById(targetId);
-        if (el) {
-          el.scrollIntoView({ behavior: 'auto', block: 'start' });
-        } else {
-          window.scrollTo(0, 0);
-        }
-      } else {
-        window.scrollTo(0, 0);
-      }
+      lenisRef.current?.lenis?.scrollTo(0, { immediate: true });
     });
   };
 
@@ -593,14 +711,13 @@ function AppContent() {
 
       <div className="relative z-10 flex min-h-screen flex-col">
         <Navbar
-          onReportClick={scrollToReportInstant}
-          onAssistantClick={() => setAssistantOpen(true)}
+          onNavigate={navigateTo}
           onSignInClick={() => navigateTo('restore')}
         />
 
         {notice && (
           <div className="fixed left-1/2 top-20 z-40 -translate-x-1/2 px-4 text-center">
-            <p className="inline-block rounded-full border border-white/10 bg-[#141418]/95 px-4 py-1.5 text-xs text-zinc-300 backdrop-blur-md shadow-lg">
+            <p className="inline-block rounded-full border border-white/10 bg-[#141418] px-4 py-1.5 text-xs text-zinc-300 shadow-lg">
               {notice}
             </p>
           </div>
@@ -629,6 +746,7 @@ function AppContent() {
             blurAngle={blurAngle}
             onBlurAngleChange={setBlurAngle}
             isProcessing={isProcessing}
+            processError={processError}
             processResult={processResult}
             onRunProcess={handleRunProcess}
             analysis={analysis}
@@ -651,6 +769,8 @@ function AppContent() {
         analysis={analysis}
         messages={messages}
         isReplying={isReplying}
+        error={assistantError}
+        isDemo={assistantIsDemo}
         onSendMessage={handleSendMessage}
         open={assistantOpen}
         onOpenChange={setAssistantOpen}
@@ -658,59 +778,78 @@ function AppContent() {
     </div>
   );
 
+  const pageContent = inDarkroom ? (
+    <Darkroom
+      activeStage={darkroomStage}
+      assistantOpen={darkroomAssistantOpen}
+      onSelectStage={switchDarkroomStage}
+      onToggleAssistant={toggleDarkroomAssistant}
+      onCloseAssistant={() => {
+        setDarkroomAssistantOpen(false);
+        const nextPath = darkroomStage === 'analyzer' ? '/analyzer' : '/restore';
+        if (window.location.pathname !== nextPath) {
+          window.history.pushState({}, '', nextPath);
+        }
+        setRoute(darkroomStage);
+      }}
+      onBackHome={() => navigateTo('home')}
+      sessionPhotos={sessionPhotos}
+      activePhoto={activeDarkroomPhoto}
+      onSelectSessionPhoto={handleSelectSessionPhoto}
+      onRemoveSessionPhoto={handleRemoveSessionPhoto}
+      uploadError={uploadError}
+      onFileSelected={handleFileSelected}
+      onSelectSample={handleDarkroomSampleSelect}
+      restoreMode={mode}
+      onRestoreModeChange={setMode}
+      blurAngle={blurAngle}
+      onBlurAngleChange={setBlurAngle}
+      blurLength={blurLength}
+      onBlurLengthChange={setBlurLength}
+      onRunProcess={handleRunProcess}
+      onRetryAnalyze={(id) => {
+        const found = sessionPhotos.find((p) => p.id === id);
+        if (found?.file) runDarkroomAnalyze(id, found.file);
+      }}
+      onSendMessage={handleSendMessage}
+      assistantMessages={darkroomMessages}
+      assistantIsReplying={darkroomIsReplying}
+      assistantError={darkroomChatError}
+      assistantIsDemo={darkroomChatIsDemo}
+      fileInputRef={fileInputRef}
+    />
+  ) : prefersReducedMotion ? (
+    homePageTree
+  ) : (
+    <ReactLenis ref={lenisRef} root options={{ lerp: 0.07 }}>
+      {homePageTree}
+    </ReactLenis>
+  );
+
   return (
     <MotionConfig reducedMotion="user">
       <FocusCursor />
       {showInitialPreloader && <Preloader />}
-      <PageTransition
-        routeKey={inDarkroom ? 'darkroom' : 'home'}
-        transitioningRef={transitioningRef}
-        onRouteRevealed={handleRouteRevealed}
-      >
-        {inDarkroom ? (
-          <Darkroom
-            activeStage={darkroomStage}
-            assistantOpen={darkroomAssistantOpen}
-            onSelectStage={switchDarkroomStage}
-            onToggleAssistant={toggleDarkroomAssistant}
-            onCloseAssistant={() => {
-              setDarkroomAssistantOpen(false);
-              const nextPath = darkroomStage === 'analyzer' ? '/analyzer' : '/restore';
-              if (window.location.pathname !== nextPath) {
-                window.history.pushState({}, '', nextPath);
-              }
-              setRoute(darkroomStage);
-            }}
-            onBackHome={() => navigateTo('home')}
-            sessionPhotos={sessionPhotos}
-            activePhoto={activeDarkroomPhoto}
-            onSelectSessionPhoto={handleSelectSessionPhoto}
-            onRemoveSessionPhoto={handleRemoveSessionPhoto}
-            uploadError={uploadError}
-            onFileSelected={handleFileSelected}
-            onSelectSample={handleDarkroomSampleSelect}
-            restoreMode={mode}
-            onRestoreModeChange={setMode}
-            blurAngle={blurAngle}
-            onBlurAngleChange={setBlurAngle}
-            blurLength={blurLength}
-            onBlurLengthChange={setBlurLength}
-            onRunProcess={handleRunProcess}
-            onRetryAnalyze={(id) => {
-              const found = sessionPhotos.find((p) => p.id === id);
-              if (found?.file) runDarkroomAnalyze(id, found.file);
-            }}
-            onSendMessage={handleSendMessage}
-            fileInputRef={fileInputRef}
-          />
-        ) : prefersReducedMotion ? (
-          homePageTree
-        ) : (
-          <ReactLenis root options={{ lerp: 0.08 }}>
-            {homePageTree}
-          </ReactLenis>
-        )}
-      </PageTransition>
+      <NavLogo route={route} src="/logo.png" />
+      <motion.div
+        key={`route-line-${route}`}
+        aria-hidden="true"
+        initial={{ scaleX: 0, opacity: 1 }}
+        animate={{ scaleX: 1, opacity: 0 }}
+        transition={{ duration: 1, ease: SMOOTH.ease }}
+        className="pointer-events-none fixed top-0 left-0 z-[9000] h-[2px] w-full origin-left bg-gradient-to-r from-[#7C3AED] to-[#EC4899]"
+      />
+      <AnimatePresence mode="wait" onExitComplete={handlePageExitComplete}>
+        <motion.div
+          key={route}
+          initial={{ opacity: 0, y: 32, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.7, ease: SMOOTH.ease }}
+        >
+          {pageContent}
+        </motion.div>
+      </AnimatePresence>
     </MotionConfig>
   );
 }

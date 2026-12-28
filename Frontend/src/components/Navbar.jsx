@@ -2,22 +2,16 @@ import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useLenis } from 'lenis/react';
 import { Menu, X } from 'lucide-react';
+import { HOVER, SMOOTH, SOFT_SPRING } from '../lib/motion';
 import ValtrixaLogo from './ValtrixaLogo';
 
 const NAV_LINKS = [
-  { label: 'Restore', href: '#focus-report', action: 'report' },
-  { label: 'Analyzer', href: '#focus-report', action: 'report' },
-  { label: 'Assistant', href: '#assistant', action: 'assistant' },
+  { label: 'Restore', href: '/restore', route: 'restore' },
+  { label: 'Analyzer', href: '/analyzer', route: 'analyzer' },
+  { label: 'Assistant', href: '/assistant', route: 'assistant' },
 ];
 
-const SPRING_TRANSITION = {
-  type: 'spring',
-  stiffness: 120,
-  damping: 24,
-  mass: 0.9,
-};
-
-export default function Navbar({ onSignInClick, onReportClick, onAssistantClick }) {
+export default function Navbar({ onSignInClick, onNavigate }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [hovered, setHovered] = useState(null);
   const [fresh, setFresh] = useState(true);
@@ -27,19 +21,7 @@ export default function Navbar({ onSignInClick, onReportClick, onAssistantClick 
   const handleNavClick = (e, item) => {
     e.preventDefault();
     setMobileOpen(false);
-    if (item.action === 'assistant') {
-      if (onAssistantClick) onAssistantClick();
-      return;
-    }
-    if (lenis) {
-      lenis.scrollTo('#focus-report');
-      return;
-    }
-    if (onReportClick) {
-      onReportClick();
-      return;
-    }
-    document.getElementById('focus-report')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+    if (onNavigate) onNavigate(item.route);
   };
 
   return (
@@ -48,9 +30,9 @@ export default function Navbar({ onSignInClick, onReportClick, onAssistantClick 
         <motion.nav
           initial={prefersReducedMotion ? false : { opacity: 0, y: -14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={SPRING_TRANSITION}
+          transition={SMOOTH}
           aria-label="Primary navigation"
-          className="w-full rounded-2xl border border-white/10 bg-[#121216]/80 px-4 py-2.5 sm:px-5 sm:py-3 shadow-[0_10px_36px_rgba(0,0,0,0.55)] backdrop-blur-xl"
+          className="w-full rounded-2xl border border-white/10 bg-[#121216] px-4 py-2.5 sm:px-5 sm:py-3 shadow-[0_10px_36px_rgba(0,0,0,0.55)]"
         >
         <div className="flex items-center justify-between gap-4">
           <a
@@ -96,8 +78,8 @@ export default function Navbar({ onSignInClick, onReportClick, onAssistantClick 
                     initial={fresh ? { scaleX: 0 } : false}
                     animate={{ scaleX: 1 }}
                     transition={{
-                      scaleX: { duration: 0.8, ease: [0.22, 1, 0.36, 1] },
-                      layout: { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 },
+                      scaleX: HOVER,
+                      layout: SOFT_SPRING,
                     }}
                   />
                 )}
@@ -110,9 +92,9 @@ export default function Navbar({ onSignInClick, onReportClick, onAssistantClick 
             <motion.button
               type="button"
               onClick={onSignInClick}
-              whileHover={prefersReducedMotion ? undefined : { scale: 1.03 }}
+              whileHover={prefersReducedMotion ? undefined : { scale: 1.03, transition: HOVER }}
               whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
-              transition={SPRING_TRANSITION}
+              transition={SOFT_SPRING}
               className="hidden sm:inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] px-4 py-1.5 text-sm font-medium text-white transition-colors duration-200 hover:border-violet-400/60 hover:bg-white/[0.08] cursor-pointer"
             >
               Get Started
@@ -137,7 +119,7 @@ export default function Navbar({ onSignInClick, onReportClick, onAssistantClick 
               initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={SOFT_SPRING}
               className="overflow-hidden md:hidden"
             >
               <div className="mt-3 flex flex-col gap-1 border-t border-white/10 pt-3">

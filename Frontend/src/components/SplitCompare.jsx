@@ -112,10 +112,10 @@ export default function SplitCompare({
       {/* Optional Before / After badges */}
       {showLabels && (
         <>
-          <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-md border border-white/15 bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-md">
+          <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-md border border-white/15 bg-black/80 px-2 py-0.5 text-[11px] font-medium text-white/90">
             {beforeLabel}
           </span>
-          <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-md border border-white/15 bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-md">
+          <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-md border border-white/15 bg-black/80 px-2 py-0.5 text-[11px] font-medium text-white/90">
             {afterLabel}
           </span>
         </>

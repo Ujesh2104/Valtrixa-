@@ -56,6 +56,8 @@ function Print({ item, i, p }) {
                                      shadow-2xl">
           <div className="relative aspect-square overflow-hidden">
             <img src={item.src} alt={item.title}
+                 width={1344} height={756}
+                 loading="lazy" decoding="async"
                  className="h-full w-full object-cover" />
             <motion.div style={{ opacity: dark }}
               className="absolute inset-0 bg-[#1a120f]" />

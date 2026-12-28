@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Send, X } from 'lucide-react';
+import { SOFT_SPRING } from '../lib/motion';
 import { DEMO_BADGE } from '../services/api';
-
-const SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 };
 
 const SUGGESTED_QUESTIONS = [
   'Why is my image blurry?',
@@ -16,6 +15,8 @@ export default function DarkroomAssistant({
   analysis,
   messages,
   isReplying,
+  error = '',
+  isDemo = true,
   onSendMessage,
   onClose,
 }) {
@@ -42,7 +43,7 @@ export default function DarkroomAssistant({
       initial={reduce ? { opacity: 0 } : { opacity: 0, x: 24 }}
       animate={{ opacity: 1, x: 0 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, x: 20 }}
-      transition={{ ...SPRING, delay: reduce ? 0 : 0.18 }}
+      transition={{ ...SOFT_SPRING, delay: reduce ? 0 : 0.2 }}
       aria-label="Darkroom Assistant panel"
       className="flex w-full shrink-0 flex-col rounded-2xl border border-white/10 bg-[#111114] lg:h-full lg:w-[350px]"
     >
@@ -53,7 +54,7 @@ export default function DarkroomAssistant({
             <h2 className="font-serif text-xl text-white leading-none">
               Assistant
             </h2>
-            {analysis?.isDemo !== false && (
+            {isDemo && (
               <span className="rounded-full border border-white/10 bg-[#0A0A0A] px-2 py-0.5 text-[10px] font-medium text-zinc-300">
                 Demo result
               </span>
@@ -92,7 +93,7 @@ export default function DarkroomAssistant({
               key={msg.id}
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={SPRING}
+              transition={SOFT_SPRING}
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               <div
@@ -143,6 +144,14 @@ export default function DarkroomAssistant({
 
       {/* Suggested Questions + Input */}
       <div className="border-t border-white/10 p-3">
+        {error && (
+          <p
+            role="alert"
+            className="mb-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-200"
+          >
+            {error}
+          </p>
+        )}
         <div className="mb-2.5 flex flex-wrap gap-1.5">
           {SUGGESTED_QUESTIONS.map((question) => (
             <button
@@ -169,7 +178,7 @@ export default function DarkroomAssistant({
           <motion.button
             type="submit"
             whileTap={!isReplying && input.trim() && !reduce ? { scale: 0.97 } : undefined}
-            transition={SPRING}
+            transition={SOFT_SPRING}
             disabled={!input.trim() || isReplying}
             aria-label="Send question"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"

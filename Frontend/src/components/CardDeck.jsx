@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+import { SOFT_SPRING } from "../lib/motion";
 import BlurSpot from "./BlurSpot";
 import HoloCard from "./HoloCard";
-
-const FAN_EASE = [0.65, 0, 0.35, 1];
 
 export default function CardDeck({ items, renderCard }) {
   const reduce = useReducedMotion();
@@ -61,9 +60,9 @@ export default function CardDeck({ items, renderCard }) {
       const t2 = setTimeout(() => {
         setAnim(null);
         animatingRef.current = false;
-      }, 450);
+      }, 550);
       timersRef.current.push(t2);
-    }, 350);
+    }, 420);
     timersRef.current.push(t1);
   };
 
@@ -105,8 +104,6 @@ export default function CardDeck({ items, renderCard }) {
           else if (isReturningBack) zIndex = 5;
 
           const brightness = isFlyingOut ? 1 : 1 - Math.abs(pos) * 0.22;
-          const duration =
-            anim?.step === "out" ? 0.35 : anim?.step === "back" ? 0.45 : 0.8;
 
           return (
             <motion.div
@@ -134,10 +131,10 @@ export default function CardDeck({ items, renderCard }) {
                 rotate: isFlyingOut ? 14 : pos * deg,
                 filter: `brightness(${brightness})`,
               }}
-              transition={reduce ? { duration: 0 } : { duration, ease: FAN_EASE }}
+              transition={reduce ? { duration: 0 } : SOFT_SPRING}
             >
               <HoloCard active={top}>
-                <BlurSpot active={top}>{renderCard(item)}</BlurSpot>
+                <BlurSpot active={top}>{renderCard(item, i)}</BlurSpot>
               </HoloCard>
             </motion.div>
           );

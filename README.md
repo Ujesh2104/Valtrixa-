@@ -1,39 +1,68 @@
-# Valtrixa (Frontend Only)
+# Valtrixa
 
-An AI motion blur detection, analysis, and optical restoration web application.
+AI-powered motion blur detection, analysis, simulation, restoration, and photography coaching.
 
-> **Important Note:** This repository contains **only the frontend**. All motion blur scores, heatmaps, restored sample previews, PDF report triggers, and assistant responses are **demo data** generated in the browser — the AI backend is not built yet.
+## Architecture
 
-## Features
+* **`Frontend/`** — React 19, Vite 6, Tailwind CSS v4, Framer Motion, Lenis (`Vercel` / `Netlify` ready via [vercel.json](Frontend/vercel.json) & [_redirects](Frontend/public/_redirects)).
+* **`backend-py/`** — Python 3.12 FastAPI service providing:
+  * `GET /api/health` — service health check
+  * `POST /api/analyze` — FFT cepstrum motion-blur score, angle, pixel length, confidence, and spatial blur heatmap (`OpenCV` + `NumPy`)
+  * `POST /api/blur` — directional linear motion blur simulation (`cv2.filter2D`)
+  * `POST /api/restore` — motion deblurring via Gradio Space (`RESTORE_SPACE`, default `EniLan/image_Deblur` NAFNet)
+  * `POST /api/chat` — photography assistant powered by Groq (`GROQ_TEXT_MODEL` / `GROQ_VISION_MODEL`)
+  * `POST /api/report` — single-page branded A4 PDF diagnostic report (`ReportLab`)
 
-- **Landing Page (`/`)**: Interactive card deck hero, scroll-driven Polaroid memory reveal, `FocusReel` showcase, feature overview accordion, and particle canvas typography.
-- **The Darkroom (`/restore`, `/analyzer`, `/assistant`)**:
-  - **Restore**: Drag-and-drop image upload (`JPG`, `PNG`, `WebP`, max 10 MB) or built-in sample photos, `Restore` and `Add blur` modes with angle/length sliders, scan-line developing animation, and PNG export (`Download`).
-  - **Analyzer**: Camera motion HUD (`Blur status`, direction needle, severity meter, confidence), dynamic radial blur heatmap with opacity slider, hover loupe magnifier, plain-English verdict, and backend-ready PDF export trigger.
-  - **Assistant**: Slide-in right panel contextualized to the current photo with suggested photography questions.
-  - **Contact Sheet**: In-memory session film strip for switching between or removing loaded photos.
+## Local Setup
 
-## Tech Stack
+### 1. Backend (`backend-py/`)
 
-- **React 19** + **Vite 6**
-- **Tailwind CSS v4**
-- **Framer Motion**
-- **Lenis**
-- **Lucide React**
+```powershell
+cd backend-py
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+# Add your GROQ_API_KEY in backend-py/.env
+uvicorn main:app --reload --port 8080
+```
 
-## How to Run
+Run backend tests:
 
-```bash
+```powershell
+pytest -v backend-py/test_main.py
+```
+
+### 2. Frontend (`Frontend/`)
+
+```powershell
 cd Frontend
 npm install
+copy .env.example .env
+# Set VITE_API_URL=http://localhost:8080 in Frontend/.env (leave unset for offline demo mode)
 npm run dev
 ```
 
-To create a production build:
+Build for production:
 
-```bash
+```powershell
 cd Frontend
 npm run build
 ```
 
-When a backend is built later, configure `VITE_API_URL` in a local `.env` / `.env.local` file (never commit `.env` or API keys) so `Frontend/src/services/api.js` posts to `/api/analyze` and `/api/report`.
+## Deployment
+
+### Backend (Render Blueprint)
+
+1. Push this repository to GitHub and create a new **Web Service** or **Blueprint** using [render.yaml](render.yaml) (`rootDir: backend-py`, start command `uvicorn main:app --host 0.0.0.0 --port $PORT`).
+2. Set `GROQ_API_KEY` in the Render dashboard environment variables.
+3. After deploying the frontend, update `CORS_ORIGINS` on Render to include your deployed frontend origin (comma-separated, e.g. `https://your-app.vercel.app,http://localhost:5173`).
+
+### Frontend (Vercel / Netlify)
+
+1. Import the repository and set the **Root Directory** to `Frontend`.
+2. Build command: `npm run build` · Output directory: `dist`.
+3. Add environment variable `VITE_API_URL` pointing to your deployed backend URL (for example `https://valtrixa-backend.onrender.com`).
+4. Client-side routing (`/restore`, `/analyzer`, `/assistant`) is preconfigured via [Frontend/vercel.json](Frontend/vercel.json) and [Frontend/public/_redirects](Frontend/public/_redirects).
+
+> Never commit `.env`, `.venv/`, or API keys.

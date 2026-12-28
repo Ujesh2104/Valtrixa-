@@ -10,10 +10,10 @@ export default function LastShot({ onTry }) {
   useEffect(() => {
     const c = canvas.current, ctx = c.getContext("2d");
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let w, h, dots = [], mouse = null, frame, visible = false, alive = true;
+    let w, h, dots = [], mouse = null, frame = 0, visible = false, running = false, alive = true, built = false, isReady = false;
 
     const build = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       w = c.clientWidth;
       h = c.clientHeight;
       if (!w || !h) return;
@@ -45,15 +45,22 @@ export default function LastShot({ onTry }) {
               color: Math.min(3, Math.floor((x / w) * 4)),
               phase: Math.random() * 6.28,
             });
+      built = true;
     };
 
     const draw = (time) => {
-      frame = requestAnimationFrame(draw);
-      if (!visible) return;
+      if (!running || !visible || document.hidden) {
+        running = false;
+        return;
+      }
       const box = section.current.getBoundingClientRect();
       const p = still ? 1
         : clamp((window.innerHeight - box.top) / box.height);
-      setReady(p > 0.92);
+      const nextReady = p > 0.92;
+      if (nextReady !== isReady) {
+        isReady = nextReady;
+        setReady(nextReady);
+      }
       const rect = c.getBoundingClientRect();
       ctx.clearRect(0, 0, w, h);
       const paths = COLORS.map(() => new Path2D());
@@ -86,26 +93,44 @@ export default function LastShot({ onTry }) {
         ctx.fillStyle = COLORS[i];
         ctx.fill(path);
       });
+
+      frame = requestAnimationFrame(draw);
+    };
+
+    const sync = () => {
+      const shouldRun = built && visible && !document.hidden;
+      if (shouldRun && !running) {
+        running = true;
+        frame = requestAnimationFrame(draw);
+      } else if (!shouldRun && running) {
+        running = false;
+        cancelAnimationFrame(frame);
+      }
     };
 
     const move = (e) => (mouse = { x: e.clientX, y: e.clientY });
-    const seen = new IntersectionObserver(
-      ([entry]) => (visible = entry.isIntersecting));
+    const seen = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
 
     document.fonts.ready.then(() => {
       if (!alive) return;
       build();
       seen.observe(section.current);
-      frame = requestAnimationFrame(draw);
+      sync();
     });
     window.addEventListener("resize", build);
     window.addEventListener("pointermove", move);
+    document.addEventListener("visibilitychange", sync);
     return () => {
       alive = false;
+      running = false;
       cancelAnimationFrame(frame);
       seen.disconnect();
       window.removeEventListener("resize", build);
       window.removeEventListener("pointermove", move);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, []);
 
@@ -115,7 +140,7 @@ export default function LastShot({ onTry }) {
                  justify-center text-center">
       <canvas ref={canvas} role="img" aria-label="Valtrixa"
               className="h-[45vh] w-full" />
-      <div className={`transition-all duration-700 ${ready
+      <div className={`transition-[opacity,transform] duration-700 ${ready
         ? "translate-y-0 opacity-100"
         : "pointer-events-none translate-y-8 opacity-0"}`}>
         <p className="font-['Instrument_Serif'] text-4xl italic

@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: valtrixa-backend
+    runtime: python
+    rootDir: backend-py
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_TEXT_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_VISION_MODEL
+        value: qwen/qwen3.8-27b
+      - key: RESTORE_SPACE
+        value: EniLan/image_Deblur
+      - key: RESTORE_MAX_SIDE_PX
+        value: "1536"
+      - key: CORS_ORIGINS
+        value: http://localhost:5173

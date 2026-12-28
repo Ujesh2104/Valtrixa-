@@ -18,18 +18,35 @@ export default function FocusCursor() {
       "*{cursor:none!important}input,textarea{cursor:text!important}";
     document.head.appendChild(style);
 
-    let mx = -100, my = -100, el = null, down = false, frame;
+    let mx = -100, my = -100, el = null, down = false, frame = 0, running = false;
     let x = -100, y = -100, w = 34, h = 34;
+
+    const start = () => {
+      if (running || document.hidden) return;
+      running = true;
+      frame = requestAnimationFrame(loop);
+    };
+
+    const stop = () => {
+      if (!running) return;
+      running = false;
+      cancelAnimationFrame(frame);
+    };
 
     const move = (e) => {
       mx = e.clientX;
       my = e.clientY;
       el = e.target.closest("a, button, [role='button']");
+      start();
     };
-    const press = () => (down = true);
-    const release = () => (down = false);
+    const press = () => { down = true; start(); };
+    const release = () => { down = false; start(); };
 
     const loop = () => {
+      if (document.hidden) {
+        running = false;
+        return;
+      }
       const r = el && el.isConnected && el.getBoundingClientRect();
       const tx = r ? r.left + r.width / 2 : mx;
       const ty = r ? r.top + r.height / 2 : my;
@@ -39,25 +56,50 @@ export default function FocusCursor() {
       y += (ty - y) * 0.2;
       w += (tw - w) * 0.2;
       h += (th - h) * 0.2;
-      box.current.style.width = `${w}px`;
-      box.current.style.height = `${h}px`;
-      box.current.style.transform =
-        `translate(${x - w / 2}px, ${y - h / 2}px)`;
-      dot.current.style.transform =
-        `translate(${mx - 3}px, ${my - 3}px)`;
+      if (box.current) {
+        box.current.style.width = `${w}px`;
+        box.current.style.height = `${h}px`;
+        box.current.style.transform =
+          `translate(${x - w / 2}px, ${y - h / 2}px)`;
+      }
+      if (dot.current) {
+        dot.current.style.transform =
+          `translate(${mx - 3}px, ${my - 3}px)`;
+      }
+
+      const settled =
+        Math.abs(tx - x) < 0.1 &&
+        Math.abs(ty - y) < 0.1 &&
+        Math.abs(tw - w) < 0.1 &&
+        Math.abs(th - h) < 0.1;
+
+      if (settled && !r) {
+        x = tx;
+        y = ty;
+        w = tw;
+        h = th;
+        running = false;
+        return;
+      }
+
       frame = requestAnimationFrame(loop);
     };
 
-    frame = requestAnimationFrame(loop);
+    const sync = () => {
+      if (document.hidden) stop();
+    };
+
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerdown", press);
     window.addEventListener("pointerup", release);
+    document.addEventListener("visibilitychange", sync);
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       style.remove();
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerdown", press);
       window.removeEventListener("pointerup", release);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, []);
 

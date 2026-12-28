@@ -8,13 +8,12 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { SMOOTH, SOFT_SPRING } from '../lib/motion';
 import DarkroomAnalyzer from './DarkroomAnalyzer';
 import DarkroomAssistant from './DarkroomAssistant';
 import DarkroomHud from './DarkroomHud';
 import DarkroomLens from './DarkroomLens';
 import DarkroomRestore from './DarkroomRestore';
-
-const SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 };
 const SPROCKET_STYLE = {
   backgroundImage:
     'repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 6px, transparent 6px 14px)',
@@ -55,6 +54,10 @@ export default function Darkroom({
   onRunProcess,
   onRetryAnalyze,
   onSendMessage,
+  assistantMessages = [],
+  assistantIsReplying = false,
+  assistantError = '',
+  assistantIsDemo = true,
   fileInputRef,
 }) {
   const reduce = useReducedMotion();
@@ -96,7 +99,7 @@ export default function Darkroom({
 
   const showDemoTag = activePhoto?.analysis
     ? Boolean(activePhoto.analysis.isDemo)
-    : true;
+    : !import.meta.env.VITE_API_URL;
 
   return (
     <div className="flex min-h-[100svh] flex-col bg-[#0A0A0A] pb-[72px] font-sans text-white overflow-x-clip md:h-screen md:overflow-hidden md:pb-0 md:pl-[72px]">
@@ -104,7 +107,7 @@ export default function Darkroom({
       <motion.aside
         initial={reduce ? { opacity: 0 } : { opacity: 0, x: -20 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ ...SPRING, delay: 0 }}
+        transition={{ ...SMOOTH, delay: 0 }}
         aria-label="The Darkroom navigation"
         className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-[72px] md:flex-col md:items-center md:justify-between md:border-r md:border-white/10 md:bg-[#111114] md:py-5"
       >
@@ -115,7 +118,7 @@ export default function Darkroom({
             aria-label="Valtrixa Home"
             className="group relative flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] transition-colors hover:border-white/25 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EC4899]"
           >
-            <img src="/logo.png" alt="Valtrixa" className="h-7 w-auto object-contain" />
+            <img src="/logo.png" alt="Valtrixa" width={519} height={344} className="h-7 w-auto object-contain" />
             <span
               role="tooltip"
               className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-white/10 bg-[#111114] px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -142,7 +145,7 @@ export default function Darkroom({
                   {active && (
                     <motion.span
                       layoutId="darkroom-rail-marker"
-                      transition={reduce ? { duration: 0.15 } : SPRING}
+                      transition={reduce ? { duration: 0.15 } : SOFT_SPRING}
                       className="absolute inset-0 rounded-xl bg-gradient-to-br from-[#7C3AED] to-[#EC4899]"
                     />
                   )}
@@ -178,7 +181,7 @@ export default function Darkroom({
       {/* Mobile Bottom Bar */}
       <nav
         aria-label="Darkroom mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/10 bg-[#111114]/95 px-2 py-2 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/10 bg-[#111114] px-2 py-2 md:hidden"
       >
         {RAIL_MODES.map((item) => {
           const Icon = item.icon;
@@ -196,7 +199,7 @@ export default function Darkroom({
               {active && (
                 <motion.span
                   layoutId="darkroom-mobile-marker"
-                  transition={reduce ? { duration: 0.15 } : SPRING}
+                  transition={reduce ? { duration: 0.15 } : SOFT_SPRING}
                   className="absolute inset-x-2 top-0 h-[2px] rounded-full bg-gradient-to-r from-[#7C3AED] to-[#EC4899]"
                 />
               )}
@@ -219,11 +222,11 @@ export default function Darkroom({
       <motion.header
         initial={reduce ? { opacity: 0 } : { opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ ...SPRING, delay: reduce ? 0 : 0.04 }}
+        transition={{ ...SMOOTH, delay: reduce ? 0 : 0.1 }}
         className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0A0A0A] px-4 py-2.5 sm:px-6"
       >
         <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="" className="h-6 w-auto object-contain md:hidden" />
+          <img src="/logo.png" alt="" width={519} height={344} className="h-6 w-auto object-contain md:hidden" />
           <h1 className="font-serif text-2xl sm:text-[26px] leading-none tracking-tight text-white">
             {PAGE_TITLES[activeRailId] || 'Restore'}
           </h1>
@@ -237,7 +240,7 @@ export default function Darkroom({
         <motion.button
           type="button"
           whileTap={reduce ? undefined : { scale: 0.97 }}
-          transition={SPRING}
+          transition={SOFT_SPRING}
           onClick={openFilePicker}
           className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#111114] px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white transition-colors hover:border-white/25 hover:bg-white/[0.06] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EC4899]"
         >
@@ -265,7 +268,7 @@ export default function Darkroom({
           <motion.div
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ ...SPRING, delay: reduce ? 0 : 0.12 }}
+            transition={{ ...SMOOTH, delay: reduce ? 0 : 0.2 }}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
@@ -332,7 +335,7 @@ export default function Darkroom({
                       initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                      transition={SPRING}
+                      transition={SOFT_SPRING}
                       className="flex flex-1 min-h-0 flex-col"
                     >
                       <DarkroomAnalyzer
@@ -349,7 +352,7 @@ export default function Darkroom({
                       initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                      transition={SPRING}
+                      transition={SOFT_SPRING}
                       className="flex flex-1 min-h-0 flex-col"
                     >
                       <DarkroomRestore
@@ -383,8 +386,16 @@ export default function Darkroom({
               <DarkroomAssistant
                 activePhoto={activePhoto}
                 analysis={activePhoto?.analysis}
-                messages={activePhoto?.messages || []}
-                isReplying={Boolean(activePhoto?.isReplying)}
+                messages={activePhoto ? activePhoto.messages || [] : assistantMessages}
+                isReplying={
+                  activePhoto ? Boolean(activePhoto.isReplying) : Boolean(assistantIsReplying)
+                }
+                error={activePhoto ? activePhoto.chatError || '' : assistantError}
+                isDemo={
+                  activePhoto
+                    ? Boolean(activePhoto.analysis?.isDemo) && assistantIsDemo
+                    : assistantIsDemo
+                }
                 onSendMessage={onSendMessage}
                 onClose={onCloseAssistant}
               />
@@ -421,7 +432,7 @@ export default function Darkroom({
                           ? { opacity: 0 }
                           : { opacity: 0, scale: 0.85 }
                       }
-                      transition={SPRING}
+                      transition={SOFT_SPRING}
                       className={`group relative flex shrink-0 items-center gap-2 rounded-xl border p-1 pr-7 transition-colors ${
                         isActive
                           ? 'border-[#EC4899] bg-[#0A0A0A]'
@@ -436,6 +447,10 @@ export default function Darkroom({
                         <img
                           src={item.url}
                           alt={item.name}
+                          width={1344}
+                          height={756}
+                          loading="lazy"
+                          decoding="async"
                           className="h-9 w-12 rounded-lg object-cover"
                         />
                         <div className="max-w-[100px]">

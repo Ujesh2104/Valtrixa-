@@ -22,8 +22,16 @@ export default function LensLine({ src }) {
         left-0 w-[2px] origin-top bg-gradient-to-b from-violet-600
         to-pink-500" />
       <motion.div style={{ top }} className="absolute left-0">
-        <motion.img src={src} alt="" style={{ rotate: turn }}
-          className="-ml-3 -mt-3 h-6 w-6 object-contain" />
+        <motion.img
+          src={src}
+          alt=""
+          width={519}
+          height={344}
+          loading="lazy"
+          decoding="async"
+          style={{ rotate: turn }}
+          className="-ml-3 -mt-3 h-6 w-6 object-contain"
+        />
         <motion.span className="absolute left-5 top-[-6px] text-[10px]
           text-pink-400">{stop}</motion.span>
       </motion.div>

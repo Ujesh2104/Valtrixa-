@@ -12,9 +12,8 @@ import {
   renderDirectionalBlurDataUrl,
   renderRestoredDataUrl,
 } from '../utils/imageBlur';
+import { SMOOTH, SOFT_SPRING } from '../lib/motion';
 import DarkroomStageShell from './DarkroomStageShell';
-
-const SPRING = { type: 'spring', stiffness: 120, damping: 24, mass: 0.9 };
 const SCAN_STEPS = [
   'Reading exposure & edge contrast...',
   'Mapping blur heatmap grid...',
@@ -78,8 +77,8 @@ export default function DarkroomRestore({
     };
   }, [activePhoto?.url, mode, blurLength, blurAngle]);
 
-  const demoTag = analysis?.isDemo !== false ? 'Demo result' : '';
-  const restoredSrc = analysis?.restoredUrl || '';
+  const demoTag = analysis?.isDemo ? 'Demo result' : '';
+  const restoredSrc = processedUrl || analysis?.restoredUrl || '';
 
   const isSharpPhoto = analysis?.status === 'sharp';
   const hasResult = Boolean(processResult);
@@ -89,12 +88,14 @@ export default function DarkroomRestore({
     : Boolean(processedUrl || previewBlurUrl);
 
   const handleDownload = async () => {
-    if (!hasResult || !hasRestoredOutput) return;
+    if (!hasResult || !hasRestoredOutput || downloadBusy) return;
     try {
       setDownloadError('');
       setDownloadBusy(true);
       const outputUrl =
-        processResult.mode === 'add-blur'
+        processedUrl && processedUrl.startsWith('blob:')
+          ? processedUrl
+          : processResult.mode === 'add-blur'
           ? await renderDirectionalBlurDataUrl(
               activePhoto.url,
               blurLength,
@@ -191,7 +192,7 @@ export default function DarkroomRestore({
                   alt={activePhoto.name}
                   initial={reduce ? { opacity: 0.5 } : { opacity: 0.16, scale: 0.985 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+                  transition={SMOOTH}
                   className="max-h-full max-w-full object-contain"
                 />
                 {!reduce && (
@@ -199,7 +200,7 @@ export default function DarkroomRestore({
                     aria-hidden="true"
                     initial={{ y: -180 }}
                     animate={{ y: 180 }}
-                    transition={{ duration: 0.8, ease: 'easeInOut' }}
+                    transition={SMOOTH}
                     className="pointer-events-none absolute inset-x-0 z-10 h-[2px] bg-gradient-to-r from-[#7C3AED] to-[#EC4899]"
                   />
                 )}
@@ -236,7 +237,7 @@ export default function DarkroomRestore({
                   }
                   initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  transition={SPRING}
+                  transition={SOFT_SPRING}
                   className="h-full w-full object-contain"
                 />
               )
@@ -260,7 +261,7 @@ export default function DarkroomRestore({
               </div>
             )}
 
-            {analysis?.isDemo !== false && (
+            {Boolean(analysis?.isDemo) && (
               <span className="pointer-events-none absolute bottom-3 right-3 z-20 rounded-full border border-white/10 bg-[#0A0A0A]/80 px-2.5 py-0.5 text-[10px] font-medium text-zinc-300">
                 Demo result
               </span>
@@ -349,7 +350,7 @@ export default function DarkroomRestore({
           <motion.button
             type="button"
             whileTap={canProcess && !reduce ? { scale: 0.97 } : undefined}
-            transition={SPRING}
+            transition={SOFT_SPRING}
             disabled={!canProcess}
             onClick={onRunProcess}
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
@@ -371,7 +372,7 @@ export default function DarkroomRestore({
           <motion.button
             type="button"
             whileTap={canDownload && !reduce ? { scale: 0.97 } : undefined}
-            transition={SPRING}
+            transition={SOFT_SPRING}
             disabled={!canDownload}
             onClick={handleDownload}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:border-white/30 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
