@@ -18,13 +18,20 @@ Valtrixa is a full-stack web application built for photographers to inspect moti
 
 * **Interactive Landing Showcase (`/`)** — Playable hero card deck, scroll-driven Polaroid memory reveal, continuous `FocusReel` gallery, feature overview, interactive `#BlurChallenge` preview modal, and floating AI Assistant.
 * **The Darkroom (`/restore`, `/analyzer`, `/assistant`)**:
-  * **Restore & Add Blur:** Drag-and-drop image upload (`JPG`, `PNG`, `WebP`, up to `10 MB`) or built-in sample shots, `Restore` mode via Hugging Face NAFNet (`POST /api/restore`), `Add blur` directional kernel generator (`POST /api/blur`), and lossless PNG export.
+  * **Restore & Add Blur:** Drag-and-drop image upload (`JPG`, `PNG`, `WebP`, up to `10 MB`) or built-in sample shots, Deep Learning deblurring via `NAFNet` (`POST /api/restore`), directional motion blur synthesis (`POST /api/blur`), and lossless PNG export.
   * **Analyzer:** OpenCV/NumPy spectral analysis (`POST /api/analyze`) computing blur status, severity score (`0–100`), motion angle (`0–180°`), streak length (`px`), confidence, and an interactive `8×6` spatial heatmap with hover loupe magnifier.
-  * **AI Assistant:** Contextual photography coach (`POST /api/chat`) backed by Groq (`openai/gpt-oss-120b` + `qwen/qwen3.8-27b` vision) that grounds advice in measured blur metrics and keeps up to 10 conversation turns.
+  * **AI Assistant:** GenAI photography coach (`POST /api/chat`) combining a Vision-Language Model (VLM) and Reasoning LLM that grounds advice in measured blur metrics and keeps up to 10 conversation turns.
   * **Branded PDF Report:** Single-page A4 diagnostic PDF (`POST /api/report`) generated with ReportLab, embedding `Instrument Serif` and `Plus Jakarta Sans` typography alongside the photo, status badge, metrics grid, and verdict.
   * **Contact Sheet:** In-memory session film strip for switching between uploaded and sample photos without losing per-photo state.
 
-> **Note on Restoration Limits:** The hosted deblurring Space (`EniLan/image_Deblur`, NAFNet-GoPro) targets mild-to-moderate directional motion blur. Severe camera shake, extreme low-light noise, or out-of-focus blur may not fully recover.
+> **Note on Restoration Limits:** The hosted Deep Learning restoration model (`NAFNet`, GoPro weights) targets mild-to-moderate directional motion blur. Severe camera shake, extreme low-light noise, or out-of-focus blur may not fully recover.
+
+---
+
+## Models & AI Architecture
+
+* **Deep Learning (DL) Restoration Model:** Uses **NAFNet** (*Nonlinear Activation Free Network*) for single-image motion deblurring, paired with classical **OpenCV + FFT cepstrum** spectral estimation for blur angle, streak length (`px`), and spatial blur heatmaps.
+* **Generative AI (GenAI) Assistant:** Combines a **Multimodal Vision-Language Model (VLM)** for visual scene/motion inspection with a **Text Reasoning LLM** for shutter speed, camera handling, and panning guidance grounded in the measured blur telemetry.
 
 ---
 
@@ -34,8 +41,8 @@ Valtrixa is a full-stack web application built for photographers to inspect moti
 | :--- | :--- |
 | **Frontend** | React 19, Vite 6, Tailwind CSS v4, Framer Motion 12, Lenis, Lucide React |
 | **Backend API** | Python 3.12, FastAPI, Uvicorn, Pydantic, `python-multipart`, `python-dotenv` |
-| **Computer Vision** | `opencv-python-headless`, NumPy (Laplacian variance + FFT cepstrum analysis & `filter2D` blur) |
-| **AI & Restoration** | Groq Chat Completions (`httpx`), Hugging Face Gradio Space (`gradio_client`), Pillow |
+| **Computer Vision & DL** | `opencv-python-headless`, NumPy, Pillow, hosted **NAFNet** deblurring model |
+| **GenAI** | Server-side Multimodal Vision-Language & Reasoning LLM pipeline (`httpx`) |
 | **PDF Generation** | ReportLab (embedded `Instrument Serif` & `Plus Jakarta Sans` TTF fonts) |
 | **Testing** | Pytest (31 API & validation tests), Vite production build |
 
@@ -62,13 +69,12 @@ Valtrixa is a full-stack web application built for photographers to inspect moti
 │   ├── fonts/                    # Instrument Serif & Plus Jakarta Sans TTF fonts + OFL licenses
 │   ├── analyzer.py               # Blur severity, FFT angle/length detection, spatial heatmap
 │   ├── blur.py                   # Directional motion blur synthesis
-│   ├── groq_client.py            # Text + vision Groq integration
-│   ├── restore_client.py         # EXIF normalization & Hugging Face Gradio Space client
+│   ├── restore_client.py         # EXIF normalization & Deep Learning deblurring client
 │   ├── report.py                 # Single-page A4 PDF report builder
 │   ├── main.py                   # FastAPI routes, validation, CORS & error handlers
 │   ├── test_main.py              # Automated backend test suite
 │   ├── requirements.txt
-│   └── .env.example
+│   └── .env.example              # Includes GenAI & DL server configuration template
 ├── render.yaml                   # Render Web Service deployment blueprint
 └── README.md
 ```
@@ -85,8 +91,8 @@ All API errors return a consistent JSON structure (`{"error": "..."}`) across `4
 | `GET` | `/api/health` | Health check (`{"status": "ok"}`) | `application/json` |
 | `POST` | `/api/analyze` | Detect blur status, score, angle, length, confidence & heatmap (`image`) | `application/json` |
 | `POST` | `/api/blur` | Apply linear motion blur (`image`, `angle: 0–180`, `length: 3–60`) | `image/png` |
-| `POST` | `/api/restore` | Deblur photo via `RESTORE_SPACE` (`image`) | `image/png` |
-| `POST` | `/api/chat` | Photography Q&A with optional photo & analysis JSON (`message`, `history`, `image`, `analysis`) | `application/json` |
+| `POST` | `/api/restore` | Deblur photo using Deep Learning (`NAFNet`) model (`image`) | `image/png` |
+| `POST` | `/api/chat` | GenAI photography Q&A with optional photo & analysis JSON (`message`, `history`, `image`, `analysis`) | `application/json` |
 | `POST` | `/api/report` | Generate branded A4 diagnostic PDF (`image`, `analysis`) | `application/pdf` |
 
 ---
@@ -97,7 +103,7 @@ All API errors return a consistent JSON structure (`{"error": "..."}`) across `4
 
 * **Node.js** 18+ and `npm`
 * **Python** 3.12+
-* A **Groq API key** for live `/api/chat` responses
+* A **GenAI model provider API key** configured on the server for `/api/chat`
 
 ### 1. Start the Backend (`backend-py/`)
 
@@ -107,7 +113,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env
-# Add your GROQ_API_KEY inside backend-py/.env
+# Add your server-side AI credentials inside backend-py/.env
 uvicorn main:app --reload --port 8080
 ```
 
@@ -142,11 +148,8 @@ npm run build
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `GROQ_API_KEY` | — | **Required for `/api/chat`.** Server-side Groq API key (never exposed to frontend). |
-| `GROQ_TEXT_MODEL` | `openai/gpt-oss-120b` | Text model for photography advice and metric interpretation. |
-| `GROQ_VISION_MODEL` | `qwen/qwen3.8-27b` | Vision model used when describing attached photos. |
-| `RESTORE_SPACE` | `EniLan/image_Deblur` | Hugging Face Gradio Space ID used by `/api/restore`. |
-| `RESTORE_MAX_SIDE_PX` | `1536` | Max longest side before restoration (`0` preserves full resolution). |
+| *AI Provider Credentials* | — | Server-side GenAI text & vision credentials (set via `.env.example` / host dashboard; never exposed to frontend). |
+| *DL Restoration Endpoint* | Hosted NAFNet | Remote Deep Learning deblurring endpoint & max input resolution (`1536px` default, `0` for full size). |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed frontend origins. |
 | `CORS_ORIGIN_REGEX` | `^https://.*\.(vercel\.app\|netlify\.app\|onrender\.com\|pages\.dev)$` | Regex for preview/hosted frontend origins. |
 
@@ -164,7 +167,7 @@ npm run build
 
 1. Connect this repository in Render as a **Blueprint** or **Web Service** (`rootDir: backend-py`).
 2. Render automatically configures `pip install -r requirements.txt`, `uvicorn main:app --host 0.0.0.0 --port $PORT`, and `/api/health`.
-3. Add `GROQ_API_KEY` in Render **Environment Variables**.
+3. Add your server-side GenAI and DL model environment variables in Render **Environment Variables** (see `backend-py/.env.example`).
 4. If using a custom domain for the frontend, add it to `CORS_ORIGINS` on Render.
 
 ### Frontend — Vercel
