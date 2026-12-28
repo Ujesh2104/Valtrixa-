@@ -12,6 +12,11 @@
 
 Valtrixa is a full-stack web application built for photographers to inspect motion blur, simulate directional motion, restore soft or blurred shots, chat with a vision-enabled photography assistant, and export a single-page A4 diagnostic PDF report.
 
+## Live Deployment
+
+* **Web App (Vercel):** [Valtrixa — AI Motion Blur Detection & Restoration](https://frontend-7664.vercel.app/) ([Open AI Assistant](https://frontend-7664.vercel.app/assistant))
+* **Backend API (Render):** [valtrixa-backend.onrender.com](https://valtrixa-backend.onrender.com) (`GET /api/health`)
+
 ---
 
 ## Key Capabilities
@@ -32,6 +37,53 @@ Valtrixa is a full-stack web application built for photographers to inspect moti
 
 * **Deep Learning (DL) Restoration Model:** Uses **NAFNet** (*Nonlinear Activation Free Network*) for single-image motion deblurring, paired with classical **OpenCV + FFT cepstrum** spectral estimation for blur angle, streak length (`px`), and spatial blur heatmaps.
 * **Generative AI (GenAI) Assistant:** Combines a **Multimodal Vision-Language Model (VLM)** for visual scene/motion inspection with a **Text Reasoning LLM** for shutter speed, camera handling, and panning guidance grounded in the measured blur telemetry.
+
+### System Architecture
+
+```mermaid
+flowchart LR
+    Client["React 19 + Vite SPA (Vercel)"] -->|HTTPS REST Multipart| API["FastAPI Gateway (Render)"]
+    API -->|"Validate max 10 MB and Magic Bytes"| Guard["Input Guard and EXIF Normalize"]
+    Guard --> CV["OpenCV + FFT Cepstrum (/api/analyze, /api/blur)"]
+    Guard --> DL["Deep Learning NAFNet Model (/api/restore)"]
+    Guard --> VLM["GenAI Vision-Language + Reasoning LLM (/api/chat)"]
+    CV --> PDF["ReportLab A4 PDF Engine (/api/report)"]
+```
+
+### Request & Processing Pipeline
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as "Darkroom UI (React)"
+    participant API as "FastAPI Backend"
+    participant CV as "Spectral CV + NAFNet DL"
+    participant GenAI as "GenAI VLM + LLM"
+
+    User->>UI: Upload or drop photo (JPG / PNG / WebP)
+    UI->>API: POST /api/analyze (multipart image)
+    API->>CV: Laplacian variance + 2D FFT cepstrum
+    CV-->>API: Score, angle, lengthPx, confidence, 8x6 heatmap
+    API-->>UI: JSON telemetry + verdict
+
+    par Restoration
+        User->>UI: Click Restore
+        UI->>API: POST /api/restore
+        API->>CV: NAFNet motion deblurring
+        CV-->>API: Lossless PNG output
+        API-->>UI: Restored image
+    and AI Assistant
+        User->>UI: Ask photography question
+        UI->>API: POST /api/chat (message, history, photo, telemetry)
+        API->>GenAI: Visual observation + metric-grounded prompt
+        GenAI-->>API: Concise camera & shutter guidance
+        API-->>UI: Reply JSON
+    and PDF Report
+        User->>UI: Download PDF
+        UI->>API: POST /api/report (image + telemetry)
+        API-->>UI: Single-page A4 valtrixa-report.pdf
+    end
+```
 
 ---
 
